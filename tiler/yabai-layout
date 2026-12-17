@@ -143,8 +143,17 @@ def yabai(*args: str, check: bool = True) -> str:
 
 
 def yabai_json(*args: str):
-    out = yabai(*args)
-    return json.loads(out) if out else []
+    # yabai now and then replies with text that is not JSON (a window opening
+    # or closing mid-query): every other autosave of the tile shapes failed on
+    # it for days (2026-12-13..16). Ask again, up to three times in all.
+    for attempt in range(3):
+        out = yabai(*args)
+        try:
+            return json.loads(out) if out else []
+        except json.JSONDecodeError:
+            if attempt == 2:
+                raise
+            time.sleep(0.2)
 
 
 def query_windows():

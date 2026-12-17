@@ -259,6 +259,24 @@ yl.yabai = lambda *a, **k: ""
 yl.cmd_restore(types.SimpleNamespace(file=snapf, remap=False, wait=1))
 check(touched == [11], "restore: only the Desktop in view may be rebuilt, got %r" % touched)
 
+# yabai_json asks again when a reply is not JSON (2026-12-13..16: every other
+# autosave of the tile shapes failed on one), and gives up after three tries.
+yl.time.sleep = lambda *_a: None
+replies = ['[,{"id": 1}]', '[{"id": 1}]']
+calls = []
+def flaky(*a, **k):
+    calls.append(a)
+    return replies.pop(0) if replies else '[,'
+yl.yabai = flaky
+check(yl.yabai_json("query", "--windows") == [{"id": 1}] and len(calls) == 2,
+      "yabai_json: a bad reply must be asked for again, calls %r" % calls)
+calls.clear()
+try:
+    yl.yabai_json("query", "--windows")
+    check(False, "yabai_json: three bad replies must raise")
+except _json.JSONDecodeError:
+    check(len(calls) == 3, "yabai_json: expected 3 tries, got %d" % len(calls))
+
 if failures:
     for f in failures:
         print("[layout_test]   " + f)
@@ -268,4 +286,5 @@ say "Desktops by monitor: renumbered with the displays, follow a swapped monitor
 say "place: windows matched by app+title then creation order; absent Desktops, minimized and unknown apps left"
 say "restore: only Desktops in view; a Desktop given up keeps its windows; a late anchor is waited for"
 say "remap: same-app windows matched in order, app+title exact, mismatched Spaces left alone, floats skipped; in_shape"
+say "yabai_json: a reply that is not JSON is asked for again, three tries in all"
 say "PASS layout_test.sh"

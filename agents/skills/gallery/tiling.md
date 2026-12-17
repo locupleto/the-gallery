@@ -53,7 +53,9 @@ gallery home reopen              # status of the Gallery starting the apps after
 - Only apps with a window open when saving get a home; an app that is not
   running loses its old rule (unless `--keep-absent`). Say so before saving.
 - Terminals and Finder roam (`--roam A,B` adds to the list). `--keep-absent` keeps
-  the old plain rule of an app with no window open now.
+  the old plain rule of an app with no window open now, marked
+  `# absent since <date>`, for up to 14 days without any window
+  (`GALLERY_HOME_CARRY_DAYS`); then it is dropped.
 - Homes are for the login: rules.local loads only until the after-login
   pass is done (`gallery home _settled`, or 20 min after login), then the
   rules and signals are taken out of yabai, so mid-session every window opens

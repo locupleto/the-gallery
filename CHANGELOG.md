@@ -5,6 +5,22 @@ What changed in each release of The Gallery. Versions follow
 a minor release (0.2, 0.3) may change how things work, and its notes say how
 to carry your setup across. `gallery version` prints the version you have.
 
+## 0.10.7 (2026-12-17)
+
+- Fix: the homes of apps you no longer use no longer pile up on one Desktop.
+  The automatic save kept the home of every app that had ever had one, so
+  after a restart, when macOS reopened several such apps, all of them were
+  placed on that Desktop and tiled into slivers. A home carried from an
+  earlier save is now marked `# absent since <date>` in `rules.local` and
+  dropped once its app has had no window for 14 days
+  (`GALLERY_HOME_CARRY_DAYS`). An app with any window, minimized included,
+  keeps its home. Homes carried from before this release start counting
+  from your first save after updating.
+- Fix: the tile shapes are saved reliably. yabai now and then returns a
+  window list that is not valid JSON, and every other half-hourly save of
+  the tile shapes failed on it. The Gallery now asks yabai again, up to
+  three times.
+
 ## 0.10.6 (2026-11-14)
 
 - Fix: a window brought back from the Dock no longer ends up floating, with

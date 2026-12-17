@@ -245,9 +245,9 @@ EOF
 OUT_KA="$(GALLERY_HOME_WINDOWS_JSON="${FIXTURE}" HOME="${KA_HOME}" "${GALLERY_BIN}" home save --dry-run --keep-absent)"
 ka_has() { printf '%s\n' "${OUT_KA}" | grep -F -q -- "$1" || fail "keep-absent: expected '$1' in: ${OUT_KA}"; }
 ka_not() { if printf '%s\n' "${OUT_KA}" | grep -F -q -- "$1"; then fail "keep-absent: unexpected '$1'"; fi; }
-ka_has "# Carried forward from the previous save (app absent now)"
-ka_has "yabai -m rule --add label=home-claude app='^Claude\$' space=2"
-ka_has "yabai -m rule --add label=home-microsoft-word app='^Microsoft\\ Word\\.x\$' space=4"
+ka_has "# Carried forward from the previous save (app absent now; dropped after 14 days)"
+ka_has "yabai -m rule --add label=home-claude app='^Claude\$' space=2  # absent since"
+ka_has "yabai -m rule --add label=home-microsoft-word app='^Microsoft\\ Word\\.x\$' space=4  # absent since"
 [ "$(printf '%s\n' "${OUT_KA}" | grep -c 'label=home-claude ')" = 1 ] || fail "keep-absent: a duplicate rule was carried twice"
 ka_not "The Observatory"
 ka_not "home-preview-1"
@@ -260,6 +260,56 @@ ka_has "app='^(Claude|Mail|Microsoft Word\\.x|Safari)\$'"
 OUT_NOKA="$(GALLERY_HOME_WINDOWS_JSON="${FIXTURE}" HOME="${KA_HOME}" "${GALLERY_BIN}" home save --dry-run)"
 if printf '%s\n' "${OUT_NOKA}" | grep -F -q "home-claude"; then fail "a save without --keep-absent carried a rule"; fi
 say "T8 --keep-absent: absent apps keep plain rules once; title, superseded and roaming rules dropped"
+
+# --- T8b: a carried home lapses after GALLERY_HOME_CARRY_DAYS without a window -
+# Undated (older file) -> dated today; dated within the limit -> date kept;
+# dated past it -> dropped; past it but the app has a window now (Preview,
+# floating, so not pinned) -> kept and dated today.
+AGE_HOME="${WORK_DIR}/age-home"; mkdir -p "${AGE_HOME}/.config/yabai"
+cat > "${AGE_HOME}/.config/yabai/rules.local" <<'EOF'
+#!/usr/bin/env sh
+yabai -m rule --add label=home-claude app='^Claude$' space=2
+yabai -m rule --add label=home-blogger app='^Blogger$' space=11  # absent since 2026-12-01
+yabai -m rule --add label=home-drive app='^Drive$' space=11  # absent since 2026-11-01
+yabai -m rule --add label=home-preview app='^Preview$' space=4  # absent since 2026-10-01
+EOF
+today="$(date '+%Y-%m-%d')"
+OUT_AGE="$(GALLERY_HOME_CARRY_DAYS=100000 GALLERY_HOME_WINDOWS_JSON="${FIXTURE}" HOME="${AGE_HOME}" "${GALLERY_BIN}" home save --dry-run --keep-absent)"
+printf '%s\n' "${OUT_AGE}" | grep -F -q "label=home-claude app='^Claude\$' space=2  # absent since ${today}" || fail "T8b: an undated carried rule was not dated today: ${OUT_AGE}"
+printf '%s\n' "${OUT_AGE}" | grep -F -q "label=home-blogger app='^Blogger\$' space=11  # absent since 2026-12-01" || fail "T8b: a carried rule lost its date"
+printf '%s\n' "${OUT_AGE}" | grep -F -q "label=home-preview app='^Preview\$' space=4  # absent since ${today}" || fail "T8b: an app with a window now was not re-dated today"
+printf '%s\n' "${OUT_AGE}" | grep -F -q "# absent since ${today}  # absent" && fail "T8b: the date comment was doubled"
+# The same file, with a limit that puts Drive (and Blogger, later) out of date.
+days_since() { python3 -c 'import datetime,sys; print((datetime.date.today()-datetime.date.fromisoformat(sys.argv[1])).days)' "$1"; }
+limit="$(( $(days_since 2026-11-01) - 1 ))"
+OUT_AGE2="$(GALLERY_HOME_CARRY_DAYS="${limit}" GALLERY_HOME_WINDOWS_JSON="${FIXTURE}" HOME="${AGE_HOME}" "${GALLERY_BIN}" home save --dry-run --keep-absent)"
+if printf '%s\n' "${OUT_AGE2}" | grep -F -q "home-drive"; then fail "T8b: a home past the limit was carried"; fi
+printf '%s\n' "${OUT_AGE2}" | grep -F -q "home-blogger" || fail "T8b: a home within the limit was dropped"
+printf '%s\n' "${OUT_AGE2}" | grep -F -q "home-preview" || fail "T8b: an app with a window was dropped for its old date"
+# The dated lines still match the carry pattern, so a second save carries them.
+printf '%s\n' "${OUT_AGE}" > "${AGE_HOME}/.config/yabai/rules.local"
+OUT_AGE3="$(GALLERY_HOME_CARRY_DAYS=100000 GALLERY_HOME_WINDOWS_JSON="${FIXTURE}" HOME="${AGE_HOME}" "${GALLERY_BIN}" home save --dry-run --keep-absent)"
+printf '%s\n' "${OUT_AGE3}" | grep -F -q "label=home-blogger app='^Blogger\$' space=11  # absent since 2026-12-01" || fail "T8b: a dated line was not carried by the next save"
+sh -n "${AGE_HOME}/.config/yabai/rules.local" || fail "T8b: the dated rules file is not valid sh"
+say "T8b carried homes are dated and lapse after GALLERY_HOME_CARRY_DAYS without a window"
+
+# --- T8c: a window list that is not JSON is asked for again -------------------
+# yabai now and then replies `[,{...}]` (2026-12-13..16, every other autosave).
+RT_STUB="${WORK_DIR}/rt-stub"; RT_COUNT="${WORK_DIR}/rt-count"; mkdir -p "${RT_STUB}"
+cat > "${RT_STUB}/yabai" <<EOF
+#!/bin/sh
+case "\$*" in
+  *"query --windows"*)
+    n=\$(cat "${RT_COUNT}" 2>/dev/null || echo 0); n=\$((n + 1)); echo "\$n" > "${RT_COUNT}"
+    if [ "\$n" -lt 2 ]; then printf '[,'; tail -c +2 "${FIXTURE}"; else cat "${FIXTURE}"; fi ;;
+esac
+exit 0
+EOF
+chmod +x "${RT_STUB}/yabai"
+OUT_RT="$(HOME="${FAKE_HOME}" PATH="${RT_STUB}:${PATH}" "${GALLERY_BIN}" home save --dry-run 2>&1)" || fail "T8c: a bad first reply failed the save: ${OUT_RT}"
+printf '%s\n' "${OUT_RT}" | grep -F -q "label=home-mail app='^Mail\$' space=5" || fail "T8c: the retried reply was not used: ${OUT_RT}"
+[ "$(cat "${RT_COUNT}")" = 2 ] || fail "T8c: expected 2 queries, got $(cat "${RT_COUNT}")"
+say "T8c a window list that is not JSON is asked for again"
 
 # Finder roams by default: it never quits, so every folder window it opens is
 # a "first window" home-keep-here cannot rescue, and a Finder rule threw the

@@ -3595,9 +3595,20 @@ json.dump(windows, sys.stdout)
 PYEOF
 
 # yabai's window list with web apps under their own names (above).
+# yabai now and then returns a window list that is not JSON (a window that
+# opens or closes mid-query; it broke every other autosave of the tile shapes
+# for days, 2026-12-13..16), so a reply that does not parse is asked for again,
+# up to three times; the last reply goes on either way, and the reader reports it.
 yabai_windows() {
-  local out
-  out="$(yabai -m query --windows "$@")" || return 1
+  local out tries=0
+  while :; do
+    out="$(yabai -m query --windows "$@")" || return 1
+    tries=$((tries + 1))
+    if [ "${tries}" -ge 3 ] || printf '%s' "${out}" | python3 -c 'import json, sys; json.load(sys.stdin)' 2>/dev/null; then
+      break
+    fi
+    sleep 0.2
+  done
   printf '%s' "${out}" | python3 -c "${PY_WEBAPP_NAMES}"
 }
 
@@ -3684,7 +3695,7 @@ if not found:
 # stdout only -- `home save --dry-run` prints this verbatim, so nothing else
 # may go to stdout here.
 read -r -d '' PY_HOME_SAVE_GENERATE <<'PYEOF' || true
-import json, re, sys
+import datetime, json, os, re, sys
 
 
 def slugify(app):
@@ -3793,9 +3804,29 @@ for app in sorted(by_app.keys(), key=str.lower):
 # pinned some other way. The app pattern stops at the first unescaped quote,
 # so a title rule cannot pass for a plain one (the nightly script's greedy
 # `.+` did exactly that, 2026-10-27).
+#
+# A carried rule ends in `# absent since YYYY-MM-DD` and is dropped once the
+# app has had no window at all for GALLERY_HOME_CARRY_DAYS (default 14). Left
+# forever, the homes of apps long closed piled up on one Desktop, and when
+# macOS reopened them all after a reboot, seven windows were tiled into
+# slivers there (2026-12-16). An app with any window now (minimized, a
+# dialog) is still in use: its date is today's. A carried line from before
+# the dates (no comment) starts counting today.
 carried = []
 if previous_file:
-    plain = re.compile(r"^yabai -m rule --add label=(home-\S+) app='\^((?:[^'\\]|\\.)*)\$' space=(\d+)$")
+    plain = re.compile(r"^(yabai -m rule --add label=(home-\S+) app='\^((?:[^'\\]|\\.)*)\$' space=(\d+))"
+                       r"(?:\s+# absent since (\d{4}-\d{2}-\d{2}))?$")
+    try:
+        carry_days = int(os.environ.get("GALLERY_HOME_CARRY_DAYS", "14"))
+    except ValueError:
+        carry_days = 14
+    today_s = timestamp[:10]
+    try:
+        today = datetime.date.fromisoformat(today_s)
+    except ValueError:
+        today = datetime.date.today()
+        today_s = today.isoformat()
+    has_window = set(w.get("app") for w in data if isinstance(w, dict) and w.get("app"))
     try:
         prev_lines = open(previous_file, encoding="utf-8").read().splitlines()
     except OSError:
@@ -3805,13 +3836,21 @@ if previous_file:
         m = plain.match(line)
         if not m:
             continue
-        app = re.sub(r"\\(.)", r"\1", m.group(2))
+        app = re.sub(r"\\(.)", r"\1", m.group(3))
         if app in by_app or app in roam or app in seen_carry:
             continue
         seen_carry.add(app)
-        carried.append((app, line))
+        since_s = today_s if app in has_window or not m.group(5) else m.group(5)
+        try:
+            since = datetime.date.fromisoformat(since_s)
+        except ValueError:
+            since, since_s = today, today_s
+        if (today - since).days > carry_days:
+            continue
+        carried.append((app, "%s  # absent since %s" % (m.group(1), since_s)))
 if carried:
-    blocks.append("# Carried forward from the previous save (app absent now)\n"
+    blocks.append("# Carried forward from the previous save (app absent now; dropped after %d days)\n"
+                  % carry_days
                   + "\n".join(line for _app, line in carried))
 
 # Rules match a window's title only at creation; re-apply the title rules

@@ -426,6 +426,10 @@ height, how the rest are split, the ratios) in
 previews with `--dry-run`, and keeps the previous file as `rules.local.prev`.
 With `--keep-absent` an app that has no window open right now keeps the
 plain home rule the previous file gave it (the automatic save uses this).
+Such a carried rule is marked `# absent since <date>` and is dropped once
+the app has had no window at all for 14 days (`GALLERY_HOME_CARRY_DAYS`
+changes the limit), so the homes of apps you stopped using do not pile up
+on one Desktop and fill it when macOS reopens them after a restart.
 
 **Saved automatically.** The Gallery saves by itself every half hour, and
 just before the Mac sleeps, shuts down, restarts or logs out, so the next
