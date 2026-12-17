@@ -5,6 +5,19 @@ What changed in each release of The Gallery. Versions follow
 a minor release (0.2, 0.3) may change how things work, and its notes say how
 to carry your setup across. `gallery version` prints the version you have.
 
+## 0.10.8 (2026-12-17)
+
+- Fix: a new window no longer comes up small and untiled on a Desktop
+  holding a window left behind by a restart. Such a leftover (Calendar, after
+  a reboot) is still counted as a tile by yabai, but Accessibility can no
+  longer reach it, and it can break its Desktop's tiling tree: the windows
+  there drop out of the tree, and a window opened there (the agent key)
+  lands outside it. The Ghost Windows check now treats such a leftover as
+  harmful when windows that have dropped out of the tree sit beside it on a
+  Desktop in view. It relaunches the leftover's app first, then puts those
+  windows back in the tree. A leftover with no such windows beside it is
+  still left alone.
+
 ## 0.10.7 (2026-12-17)
 
 - Fix: the homes of apps you no longer use no longer pile up on one Desktop.

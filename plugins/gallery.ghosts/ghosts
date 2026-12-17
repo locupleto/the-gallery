@@ -154,9 +154,26 @@ scan() {
   #   split-type != none  -- it holds a BSP slot, i.e. an empty gap (Calendar).
   # Both halves are needed: requiring is-visible alone would delete the very
   # case this second source exists for, since that window is not on screen.
-  ${GHOSTS_YABAI:-yabai} -m query --windows 2>/dev/null | jq -r --arg us "$US" '
-    .[] | select((.["has-ax-reference"] | not) and (.["is-floating"] | not) and (.["is-minimized"] | not)
-                 and (.["is-visible"] or (.["split-type"] != "none")))
+  #   orphans beside it   -- a third sign, added 2026-12-17. A Calendar stub a
+  # reboot left on Desktop 1 passed both tests above (invisible, split "none")
+  # yet broke the Space: YouTube, its only tile, had no node in the tree, and
+  # the window the agent key opened there landed outside it too, small and
+  # seemingly floating; re-tiling them cannot last while the stub holds the
+  # tree. So a stub on a Space in view that has orphans (the third source's
+  # test: two or more tileable windows, one with split "none") costs
+  # something. Neither half is a false alarm on its own: a window restored at
+  # login on a Desktop not yet seen is AX-less until that Desktop is in view
+  # (iTerm, the same morning), and orphans with no stub beside them are only
+  # re-tiled.
+  bsp_spaces=$(${GHOSTS_YABAI:-yabai} -m query --spaces 2>/dev/null | jq -c '[.[] | select(.type == "bsp" and .["is-visible"]) | .index]' 2>/dev/null || true)
+  ${GHOSTS_YABAI:-yabai} -m query --windows 2>/dev/null | jq -r --arg us "$US" --argjson spaces "${bsp_spaces:-[]}" '
+    . as $all
+    | ([$all[] | select(.["has-ax-reference"] and .subrole == "AXStandardWindow" and .["is-visible"]
+                        and (.["is-floating"] | not) and (.["is-minimized"] | not) and (.["is-hidden"] | not)
+                        and ([.space] | inside($spaces)))]
+       | group_by(.space) | map(select(length >= 2 and any(.[]; .["split-type"] == "none")) | .[0].space)) as $broken
+    | $all[] | select((.["has-ax-reference"] | not) and (.["is-floating"] | not) and (.["is-minimized"] | not)
+                 and (.["is-visible"] or (.["split-type"] != "none") or ([.space] | inside($broken))))
     | [.id, "tile", .pid, .app, (.title // ""), (.frame.x|floor), (.frame.y|floor), (.frame.w|floor), (.frame.h|floor)]
     | map(tostring) | join($us)' | while IFS="$US" read -r id layer pid owner name x y w h; do
     case " $IGNORE " in *" $owner "*) continue ;; esac
@@ -165,9 +182,11 @@ scan() {
   # Third source: orphans -- tileable windows on a visible bsp Space that have
   # no node in its tree (split "none" while the Space holds two or more
   # tileable windows). Layer "orphan"; the fix is retile_window, not a relaunch.
-  # While the screen is locked yabai can answer --spaces with a bare "[" (seen on
-  # macOS 12): no Spaces then, rather than a jq error every run.
-  bsp_spaces=$(${GHOSTS_YABAI:-yabai} -m query --spaces 2>/dev/null | jq -c '[.[] | select(.type == "bsp" and .["is-visible"]) | .index]' 2>/dev/null || true)
+  # They come after the stubs above on purpose: cmd_check works down this list,
+  # so a stub that broke the Space is relaunched before its orphans are
+  # re-tiled. bsp_spaces is the second source's; while the screen is locked
+  # yabai can answer --spaces with a bare "[" (seen on macOS 12), which leaves
+  # no Spaces rather than a jq error every run.
   ${GHOSTS_YABAI:-yabai} -m query --windows 2>/dev/null | jq -r --arg us "$US" --argjson spaces "${bsp_spaces:-[]}" '
     map(select(.["has-ax-reference"] and .subrole == "AXStandardWindow" and .["is-visible"]
                and (.["is-floating"] | not) and (.["is-minimized"] | not) and (.["is-hidden"] | not)

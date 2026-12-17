@@ -113,7 +113,27 @@ cat > "${TMP}/windows.json" <<'JSON'
  {"id":900004,"pid":9004,"app":"FloatApp","title":"","role":"","subrole":"",
   "frame":{"x":0,"y":0,"w":600,"h":600},"space":1,
   "has-ax-reference":false,"is-visible":true,"is-minimized":false,"is-hidden":false,
-  "is-floating":true,"split-type":"none","can-move":false,"can-resize":false}
+  "is-floating":true,"split-type":"none","can-move":false,"can-resize":false},
+ {"id":900005,"pid":9005,"app":"Calendar","title":"","role":"","subrole":"",
+  "frame":{"x":1284,"y":39,"w":1268,"h":1393},"space":2,
+  "has-ax-reference":false,"is-visible":false,"is-minimized":false,"is-hidden":false,
+  "is-floating":false,"split-type":"none","split-child":"none","can-move":false,"can-resize":false},
+ {"id":900006,"pid":9006,"app":"YouTube","title":"v","role":"AXWindow","subrole":"AXStandardWindow",
+  "frame":{"x":8,"y":39,"w":2544,"h":1393},"space":2,
+  "has-ax-reference":true,"is-visible":true,"is-minimized":false,"is-hidden":false,
+  "is-floating":false,"split-type":"none","split-child":"second_child","can-move":true,"can-resize":true},
+ {"id":900007,"pid":9007,"app":"iTerm2","title":"agent","role":"AXWindow","subrole":"AXStandardWindow",
+  "frame":{"x":1284,"y":740,"w":667,"h":492},"space":2,
+  "has-ax-reference":true,"is-visible":true,"is-minimized":false,"is-hidden":false,
+  "is-floating":false,"split-type":"none","split-child":"none","can-move":true,"can-resize":true},
+ {"id":900008,"pid":9008,"app":"Notes","title":"","role":"","subrole":"",
+  "frame":{"x":1284,"y":39,"w":1268,"h":1393},"space":3,
+  "has-ax-reference":false,"is-visible":false,"is-minimized":false,"is-hidden":false,
+  "is-floating":false,"split-type":"none","split-child":"none","can-move":false,"can-resize":false},
+ {"id":900009,"pid":9009,"app":"Safari","title":"s","role":"AXWindow","subrole":"AXStandardWindow",
+  "frame":{"x":8,"y":39,"w":2544,"h":1393},"space":3,
+  "has-ax-reference":true,"is-visible":true,"is-minimized":false,"is-hidden":false,
+  "is-floating":false,"split-type":"none","split-child":"second_child","can-move":true,"can-resize":true}
 ]
 JSON
 
@@ -121,7 +141,7 @@ cat > "${TMP}/fake-yabai" <<FAKE
 #!/bin/sh
 case "\$*" in
   *--windows*) cat "${TMP}/windows.json" ;;
-  *--spaces*)  echo '[]' ;;
+  *--spaces*)  echo '[{"index":1,"type":"bsp","is-visible":true},{"index":2,"type":"bsp","is-visible":true},{"index":3,"type":"bsp","is-visible":true}]' ;;
   *)           echo '[]' ;;
 esac
 FAKE
@@ -150,6 +170,21 @@ say "900003 visible -> flagged (correct)"
 printf '%s\n' "${fixture_hits}" | grep -q '^900004' \
   && fail "a floating window was flagged; floating windows are not tiled"
 say "900004 floating -> ignored (correct)"
+
+# 2026-12-17: a Calendar stub (invisible, split none) on Desktop 1 left its
+# tiles orphaned; the agent window opened there landed outside the tree.
+printf '%s\n' "${fixture_hits}" | grep -q '^900005' \
+  || fail "a stub on a Space in view with orphans was NOT flagged -- the 2026-12-17 Calendar case"
+say "900005 invisible stub on a Space with orphans -> flagged (correct)"
+printf '%s\n' "${fixture_hits}" | grep -q '^900008' \
+  && fail "a stub on a Space whose only tile is fine was flagged -- the relaunch loop"
+say "900008 invisible stub beside one healthy tile -> ignored (correct)"
+printf '%s\n' "${fixture_hits}" | grep -qE '^900006.orphan' \
+  || fail "the orphaned tiles beside the stub were not listed for re-tiling"
+first_stub="$(printf '%s\n' "${fixture_hits}" | grep -n '^900005' | cut -d: -f1)"
+first_orphan="$(printf '%s\n' "${fixture_hits}" | grep -n '^900006' | cut -d: -f1)"
+[ "${first_stub}" -lt "${first_orphan}" ] || fail "the stub must come before its orphans (relaunch, then re-tile)"
+say "900006/900007 orphans listed after the stub (correct)"
 
 # --- the undrawn class: yabai shows a tile the window server does not draw ----
 # Reminders, restored at login on 2026-11-13, kept a tile that showed only

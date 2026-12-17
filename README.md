@@ -570,6 +570,10 @@ spoken line through an optional `~/bin/tts-say`). The opposite failure is caught
 yabai sees but that has lost its node in the Space's tree (it reports
 `split-type` none while its neighbours report a split) and sits unmanaged on
 top of another tile; the watcher re-inserts it by toggling float twice.
+When orphans appear on a Desktop in view beside an AX-less window yabai still
+counts as a tile (a stub left by a reboot), that stub is what broke the tree:
+its app is relaunched first, then the orphans are re-tiled. Without orphans
+beside it such a stub is left alone, since it costs nothing.
 The inverse of a ghost is caught as well: an "undrawn" window is one yabai
 holds as an ordinary visible tile while the window server does not draw it,
 so its tile shows only wallpaper (seen with a window macOS restored at

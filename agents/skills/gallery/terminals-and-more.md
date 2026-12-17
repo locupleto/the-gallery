@@ -67,4 +67,9 @@ toggles). Only on the user's request.
 - An empty tile showing only wallpaper: a window yabai tiles but macOS does
   not draw; `gallery ghosts` lists it as `undrawn`, `gallery ghosts fix`
   relaunches its app.
+- A new window on one Desktop comes up small and untiled (seemingly
+  floating) while elsewhere it tiles: an AX-less stub on that Desktop (often
+  after a reboot) broke its tree. `gallery ghosts` lists the stub as `tile`
+  and the windows as `orphan`; the watcher relaunches the stub's app and
+  re-tiles them within about a minute, or `gallery ghosts fix` at once.
 - More in `docs/FAQ.md` and `docs/INSTALL.md` (Troubleshooting).
